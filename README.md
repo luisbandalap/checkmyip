@@ -33,6 +33,8 @@ Everybody has used a service like [WhatIsMyIP.com](https://www.whatismyip.com/) 
 ###   HOW TO USE   ###
 Using the public **TelnetMyIP.com** and **SSHMyIP.com** services is pretty easy: simply connect to them with a terminal client. You can use a telnet client with TCP port 23 (`telnet telnetmyip.com`), a SSH client with TCP port 22 (`ssh sshmyip.com`), or CURL (`curl telnetmyip.com`). The SSH connection requires no authentication, but your SSH client may require you to enter a username, you can use anything you want as it gets ignored anyways(`ssh -limrootbitch telnetmyip.com`).
 
+Self-hosted servers support the hybrid post-quantum SSH key exchange `mlkem768x25519-sha256` (OpenSSH 10.0+), while retaining classical key exchange for compatible older clients. The server host key remains RSA, not post-quantum. GSSAPI and clients limited to SHA-1 SSH algorithms are not supported. Container images are built for amd64 and arm64.
+
 You can also browse to the HTTP version of the service at [TelnetMyIP.com](http://telnetmyip.com/) which will return a JSON reply with your IP information.
 
 To enable the use of this service as a simple API, the response is formatted as a JSON document. See the [Using the API](#using-the-api) section for information on how to leverage the API.
@@ -70,13 +72,13 @@ shutdown -r now
 Install Dependencies
 ```
 sudo apt install python3-pip
-sudo -H pip3 install paramiko
-sudo apt install python3-gssapi
 ```
 
 Clone Repo
 ```
 git clone https://github.com/PackeTsar/checkmyip.git
+cd checkmyip
+sudo -H pip3 install -r requirements.txt
 ```
 
 Create Service (`sudo nano /etc/systemd/system/checkmyip.service`)

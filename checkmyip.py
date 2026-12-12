@@ -14,6 +14,7 @@ import time
 import socket
 import jinja2
 import paramiko
+from paramiko.kex_mlkem import KexMLKEM768X25519
 import threading
 import uuid
 
@@ -308,8 +309,7 @@ def ssh_talker(client, valdict, proto="ssh"):
     request_id = uuid.uuid4()
     valdict.update({"proto": proto, "requestid": request_id})  # Add protocol and requestid to dict
     log(j2format(j2log, valdict))
-    transport = paramiko.Transport(client, gss_kex=True)
-    transport.set_gss_host(socket.getfqdn(""))
+    transport = paramiko.Transport(client)
     transport.load_server_moduli()
     transport.add_server_key(ssh_host_key()())  # RSA key object nested call
     server = ssh_server()
@@ -325,6 +325,7 @@ def ssh_talker(client, valdict, proto="ssh"):
     except (EOFError, IOError):  # If the client disconnects early
         log("Client %s (request: %s) disconnected early" % (valdict["ip"], request_id))
         pass
+    transport.close()
     client.close()  # And kill the session
 
 
@@ -400,6 +401,8 @@ def start():
     Raises:
         Exception: If unable to start a listener on any port.
     """
+    if not KexMLKEM768X25519.is_available():
+        raise RuntimeError("SSH post-quantum key exchange requires ML-KEM support in cryptography")
     talkers = {22: ssh_talker, 23: telnet_talker,
                80: http_talker}  # Three listeners on different ports
     for talker in talkers:

@@ -1,7 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 import importlib.util
+import json
 import os
 from pathlib import Path
+import socket
 
+import paramiko
 import pytest
 
 
@@ -47,3 +51,34 @@ def test_clean_ip(address, expected, checkmyip_module):
 
 def test_j2format_converts_newlines_to_crlf(checkmyip_module):
     assert checkmyip_module.j2format("Hello\n{{ name }}", {"name": "world"}) == "Hello\r\nworld"
+
+
+@pytest.mark.parametrize("kex", ["mlkem768x25519-sha256", "curve25519-sha256@libssh.org"])
+def test_ssh_key_exchange_and_response(checkmyip_module, monkeypatch, kex):
+    monkeypatch.setattr(checkmyip_module, "log", lambda message: None, raising=False)
+    server_socket, client_socket = socket.socketpair()
+    address = {"ip": "192.0.2.1", "port": 1234, "family": "ipv4", "hostname": "example"}
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        server = executor.submit(checkmyip_module.ssh_talker, server_socket, address)
+        with paramiko.Transport(client_socket) as client:
+            client.get_security_options().kex = (kex,)
+            client.start_client(timeout=10)
+            client.auth_none("test")
+            with client.open_session(timeout=10) as channel:
+                channel.settimeout(10)
+                channel.invoke_shell()
+                channel.sendall(b"\n")
+                chunks = []
+                while chunk := channel.recv(4096):
+                    chunks.append(chunk)
+            response = json.loads(b"".join(chunks))
+            assert response["protocol"] == "ssh"
+            assert response["ip"] == "192.0.2.1"
+        server.result(timeout=10)
+
+
+def test_start_rejects_missing_mlkem(checkmyip_module, monkeypatch):
+    monkeypatch.setattr(checkmyip_module.KexMLKEM768X25519, "is_available", lambda: False)
+    with pytest.raises(RuntimeError, match="ML-KEM"):
+        checkmyip_module.start()
